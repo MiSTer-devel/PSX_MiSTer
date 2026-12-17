@@ -163,7 +163,6 @@ architecture arch of cd_top is
    signal CDDA_outcnt               : integer range 0 to 8;
       
    signal seekOnDiskCmd             : std_logic := '0';
-   signal stop_afterseek            : std_logic := '0';
    signal setMode                   : std_logic := '0';
    signal newMode                   : std_logic_vector(7 downto 0);
    signal readSN                    : std_logic := '0';
@@ -894,7 +893,6 @@ begin
             getIDAck                <= '0';
             softReset               <= '0';
             seekOnDiskCmd           <= '0';
-            stop_afterseek          <= '0';
             setMode                 <= '0';
             readSN                  <= '0';
             play                    <= '0';
@@ -1125,9 +1123,6 @@ begin
                            errorResponseCmd_new    <= '1';
                            errorResponseCmd_error  <= x"01"; -- STAT_ERROR
                            errorResponseCmd_reason <= x"80"; -- NOT_READY
-                           if (readAfterSeek = '1') then
-                              stop_afterseek <= '1';
-                           end if;
                         else
                            cmdAck      <= '1';
                            cmdPending  <= '0';
@@ -1767,6 +1762,7 @@ begin
       variable skipreading     : std_logic;
       variable physicalLBANew  : integer range 0 to 524287;
       variable phy_spt_v       : integer range 8 to 22;															
+      variable seekSpt_v       : integer range 8 to 22;
    begin
       if (rising_edge(clk1x)) then
 
@@ -2092,17 +2088,19 @@ begin
                end if;
             end if;    
             
-            if (stop_afterseek = '1') then
-               readAfterSeek <= '0';
-               playAfterSeek <= '0';
-            end if;
-            
             if (calcSeekTime = '1') then
             
                addSeekTime <= '1';
                
+               seekSpt_v := getSectorsPerTrack(currentLBA);
+               if (diffLBA <= seekSpt_v) then
+                  if (readLBA > currentLBA) then
+                     if (diffLBA < 2) then seekTimeMul <= 1; else seekTimeMul <= diffLBA - 1; end if;
+                  else
+                     if (diffLBA >= seekSpt_v - 1) then seekTimeMul <= 0; else seekTimeMul <= seekSpt_v - diffLBA - 1; end if;
+                  end if;
                -- todo: research more accurate values
-               if (diffLBA < 3) then
+               elsif (diffLBA < 3) then
                   seekTimeMul <= 3;
                elsif (diffLBA < 5) then
                   seekTimeMul <= diffLBA;
@@ -2700,7 +2698,7 @@ begin
 
                   if ((subchannelSector - startLBA) >= PREGAPSIZE) then
                      nextSubdata(2)       <= x"01"; -- index number
-                     if (isAudio = '0') then
+                     if (isAudio = '0' and trackNumberBCD /= x"01") then
                         subchannelLBAwork    <= subchannelSector - startLBA;
                      else
                         subchannelLBAwork    <= subchannelSector - startLBA - PREGAPSIZE;
