@@ -203,6 +203,7 @@ architecture arch of gpu is
    signal drawingOffsetX            : signed(10 downto 0) := (others => '0');
    signal drawingOffsetY            : signed(10 downto 0) := (others => '0');
    signal interlacedDrawing         : std_logic;
+   signal renderActiveLineLSB       : std_logic;
       
    -- FIFO IN  
    signal fifoIn_reset              : std_logic; 
@@ -525,6 +526,7 @@ begin
    GPUSTAT(28)             <= GPUSTAT_ReadyRecDMA;
    GPUSTAT(30 downto 29)   <= GPUSTAT_DMADirection;
    GPUSTAT(31)             <= videoout_reports.GPUSTAT_DrawingOddline;
+   renderActiveLineLSB     <= videoout_reports.GPUSTAT_DrawingOddline when syncVideoOut = '0' else videoout_reports.activeLineLSB;
 
    GPUSTAT_DMADataRequest <= '0' when (GPUSTAT_DMADirection = "00") else
                              GPUSTAT_FIFOReady when (GPUSTAT_DMADirection = "01") else
@@ -687,6 +689,9 @@ begin
                            when 5 => --Get Drawing Offset
                               GPUREAD <= x"00" & "00" & std_logic_vector(drawingOffsetY) & std_logic_vector(drawingOffsetX);
                            
+                           when 7 => --Get GPU version (v2)
+                              GPUREAD <= x"00000002";
+
                            when others => null;
                         end case;
                      
@@ -963,7 +968,7 @@ begin
                drawMode(11)         <= poly_drawModeRec(11);
             end if;
             
-            if (clk2xIndex = '1') then
+            if (clk2xIndex = '0') then
                irq_GPU <= '0';
             end if;
          
@@ -1090,7 +1095,7 @@ begin
       REPRODUCIBLEGPUTIMING=> REPRODUCIBLEGPUTIMING,      
       
       interlacedDrawing    => interlacedDrawing and (not interlaced480pHack),
-      activeLineLSB        => videoout_reports.activeLineLSB,    
+      activeLineLSB        => renderActiveLineLSB,    
       
       proc_idle            => proc_idle,
       fifo_Valid           => fifoIn_Valid, 
@@ -1231,7 +1236,7 @@ begin
       
       DrawPixelsMask       => GPUSTAT_DrawPixelsMask,
       interlacedDrawing    => interlacedDrawing and (not interlaced480pHack),
-      activeLineLSB        => videoout_reports.activeLineLSB,    
+      activeLineLSB        => renderActiveLineLSB,    
       drawingOffsetX       => drawingOffsetX,   
       drawingOffsetY       => drawingOffsetY,   
       drawingAreaLeft      => drawingAreaLeft,  
@@ -1289,7 +1294,7 @@ begin
       
       DrawPixelsMask       => GPUSTAT_DrawPixelsMask,
       interlacedDrawing    => interlacedDrawing and (not interlaced480pHack),
-      activeLineLSB        => videoout_reports.activeLineLSB,    
+      activeLineLSB        => renderActiveLineLSB,    
       drawingOffsetX       => drawingOffsetX,   
       drawingOffsetY       => drawingOffsetY,   
       drawingAreaLeft      => drawingAreaLeft,  
@@ -1351,7 +1356,7 @@ begin
       
       DrawPixelsMask       => GPUSTAT_DrawPixelsMask,
       interlacedDrawing    => interlacedDrawing and (not interlaced480pHack),
-      activeLineLSB        => videoout_reports.activeLineLSB,    
+      activeLineLSB        => renderActiveLineLSB,    
       drawingOffsetX       => drawingOffsetX,   
       drawingOffsetY       => drawingOffsetY,   
       drawingAreaLeft      => drawingAreaLeft,  
