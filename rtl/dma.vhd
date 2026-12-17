@@ -26,6 +26,7 @@ entity dma is
       cpuPaused            : in  std_logic;
       dmaRequest           : out std_logic;
       dmaPrioRequest       : out std_logic;
+      dmaListGap           : out std_logic;
       dmaStallCPU          : out std_logic;
       dmaOn                : out std_logic;
       irqOut               : out std_logic := '0';
@@ -198,8 +199,10 @@ begin
 
    toDevice <= dmaSettings.D_CHCR(0);
    
-   -- GPU block transfer RAM->GPU (CPU->VRAM upload): may take the bus while CPU writes are still queued
-   dmaPrioRequest <= '1' when (dmaRequest = '1' and triggerchannel = 2 and dmaArray(2).D_CHCR(10 downto 9) = "01" and dmaArray(2).D_CHCR(0) = '1') else '0';
+   -- GPU block and linked list transfers RAM->GPU: may take the bus while CPU writes are still queued
+   dmaListGap <= '1' when (dmaArray(2).chopwaiting = '1' and dmaArray(2).D_CHCR(10 downto 9) = "10") else '0';
+
+   dmaPrioRequest <= '1' when (dmaRequest = '1' and triggerchannel = 2 and (dmaArray(2).D_CHCR(10 downto 9) = "01" or dmaArray(2).D_CHCR(10 downto 9) = "10") and dmaArray(2).D_CHCR(0) = '1') else '0';
 
    ram_cnt <= "00" when (directionNeg = '1' and ram_adr(9 downto 2) = x"01") else
               "01" when (directionNeg = '1' and ram_adr(9 downto 2) = x"02") else
@@ -669,6 +672,9 @@ begin
                            ram_ena         <= '1';
                         end if;
                      elsif (dma_data(23) = '1' or toDevice = '0') then
+                        if (dma_data(23) = '1') then
+                           dmaSettings.D_MADR <= unsigned(dma_data(23 downto 0));
+                        end if;
                         dmaState <= STOPPING;
                         if (DICR(16 + activeChannel) = '1') then
                            DICR_IRQs(activeChannel) <= '1';
