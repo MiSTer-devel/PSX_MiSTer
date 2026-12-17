@@ -689,6 +689,9 @@ begin
                            when 5 => --Get Drawing Offset
                               GPUREAD <= x"00" & "00" & std_logic_vector(drawingOffsetY) & std_logic_vector(drawingOffsetX);
                            
+                           when 7 => --Get GPU version (v2)
+                              GPUREAD <= x"00000002";
+
                            when others => null;
                         end case;
                      
