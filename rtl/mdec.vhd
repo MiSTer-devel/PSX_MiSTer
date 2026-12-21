@@ -864,7 +864,7 @@ begin
             
                when IDCT_IDLE =>
                   if (rec_depth = "11") then -- 15bit mode
-                     idct_wait_cnt <= 2171;
+                     idct_wait_cnt <= 1532; -- timing closer to PSX-SPX specifications and real PS1 hardware measurements.
                   else
                      idct_wait_cnt <= 10;
                   end if;
