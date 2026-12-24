@@ -236,6 +236,7 @@ architecture arch of mdec is
    -- output   
    signal FifoOut_Din         : std_logic_vector(31 downto 0) := (others => '0');
    signal FifoOut_Wr          : std_logic; 
+   signal FifoOut_Wr_1        : std_logic := '0';
    signal FifoOut_NearFull    : std_logic; 
    signal FifoOut_Dout        : std_logic_vector(31 downto 0);
    signal FifoOut_Rd          : std_logic;
@@ -864,7 +865,7 @@ begin
             
                when IDCT_IDLE =>
                   if (rec_depth = "11") then -- 15bit mode
-                     idct_wait_cnt <= 2171;
+                     idct_wait_cnt <= 1532; -- timing closer to PSX-SPX specifications and real PS1 hardware measurements.
                   else
                      idct_wait_cnt <= 10;
                   end if;
@@ -1211,6 +1212,7 @@ begin
       if rising_edge(clk2x) then
 
          FifoOut_Wr      <= '0';
+         FifoOut_Wr_1    <= FifoOut_Wr; -- FIFO shows empty one clock after a write
          color_readNext  <= '0';
          color_readValid <= color_readNext;
          
@@ -1375,7 +1377,14 @@ begin
    MDECSTAT(26 downto 25) <= rec_depth;
    MDECSTAT(27)           <= '1' when (MDECCONTROL(0) = '1' and (FifoOut_NearFull = '1' or (FifoOut_Empty = '0' and dma_read = '0'))) else '0'; -- Data-Out Request (set when DMA1 enabled and ready to send data)
    MDECSTAT(28)           <= '1' when (FifoIn_NearFull = '0' and MDECCONTROL(1) = '1') else '0';              -- Data-In Request  (set when DMA0 enabled and ready to receive data)
-   MDECSTAT(29)           <= '0' when (receiveState = RECEIVE_IDLE) else '1';
+   -- Busy until all output is read, as measured on a real SCPH-7502.
+   MDECSTAT(29)           <= '0' when (receiveState = RECEIVE_IDLE and FifoIn_Rd = '0'
+                                    and blockDoneNext = '0' and currentBlockDone = '0' and calcNextRL = '0'
+                                    and calcNowRL = '0' and calcBlockDone = '0' and FifoRL_Wr = '0'
+                                    and FifoRL_Empty = '1' and idctState = IDCT_IDLE and idct_done = '0'
+                                    and colorState = COLOR_IDLE and color_done = '0' and outputState = OUTPUT_IDLE
+                                    and color_readNext = '0' and color_readValid = '0' and FifoOut_Wr = '0' and FifoOut_Wr_1 = '0'
+                                    and FifoOut_Empty = '1') else '1';
    MDECSTAT(30)           <= FifoIn_NearFull;
    MDECSTAT(31)           <= FifoOut_Empty;
    

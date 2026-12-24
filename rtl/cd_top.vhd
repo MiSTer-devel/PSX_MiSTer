@@ -492,6 +492,42 @@ architecture arch of cd_top is
       end if;
    end function;
 
+
+   -- Seek timing based on measurements from real PlayStation hardware (SCPH-5501).
+   function getMeasuredSeekTimeMul(distance : integer; doubleSpeed : std_logic) return integer is
+      variable mul : integer range 0 to 200;
+   begin
+      if (doubleSpeed = '1') then
+         if    (distance < 32)     then mul := 23;
+         elsif (distance < 128)    then mul := 12;
+         elsif (distance < 512)    then mul := 14;
+         elsif (distance < 2048)   then mul := 21;
+         elsif (distance < 4096)   then mul := 22 + distance / 256;
+         elsif (distance < 8192)   then mul := 30 + distance / 512;
+         elsif (distance < 16384)  then mul := 46;
+         elsif (distance < 32768)  then mul := 43;
+         elsif (distance < 131072) then mul := 27 + distance / 2048;
+         else                           mul := 59 + distance / 4096;
+         end if;
+      else
+         if    (distance < 32)    then mul := 23;
+         elsif (distance < 128)   then mul := 22;
+         elsif (distance < 512)   then mul := 16;
+         elsif (distance < 2048)  then mul := 17;
+         elsif (distance < 4500)  then mul := 3 + distance / 128;
+         elsif (distance < 8192)  then mul := 37;
+         elsif (distance < 16384) then mul := 33;
+         elsif (distance < 32768) then mul := 27;
+         elsif (distance < 65536) then mul := 31 + distance / 8192;
+         elsif (distance < 86016) then mul := 38;
+         else                          mul := 17 + distance / 4096;
+         end if;
+      end if;
+
+      if (mul > 137) then return 137; end if;
+      return mul;
+   end function;
+
    -- debug
    -- synthesis translate_off
    type tsectorBuffer is array(0 to 587) of std_logic_vector(31 downto 0);
@@ -2099,27 +2135,11 @@ begin
                   else
                      if (diffLBA >= seekSpt_v - 1) then seekTimeMul <= 0; else seekTimeMul <= seekSpt_v - diffLBA - 1; end if;
                   end if;
-               -- todo: research more accurate values
-               elsif (diffLBA < 3) then
-                  seekTimeMul <= 3;
-               elsif (diffLBA < 5) then
-                  seekTimeMul <= diffLBA;
-               elsif (diffLBA < 32) then
-                  seekTimeMul <= 5;
-               elsif (diffLBA < 75) then
-                  seekTimeMul <= 5 + diffLBA / 8; -- 5 .. 14
-               elsif (diffLBA < 4500) then
-                  seekTimeMul <= 14 + diffLBA / 256; -- 14 .. 31
-            
-               elsif (diffLBA < 250000) then
-                  seekTimeMul <= 31 + diffLBA / 8192; -- 31 .. 73            
+               -- extreme sled seek only when starting from inner position after Stop
+               elsif (diffLBA >= 250000 and currentLBA = 0) then
+                  seekTimeMul <= 137;
                else
-                  -- extreme sled seek only when starting from inner position after Stop
-                  if (currentLBA = 0) then
-                     seekTimeMul <= 137;
-                  else
-                     seekTimeMul <= 31 + diffLBA / 8192;
-                  end if;
+                  seekTimeMul <= getMeasuredSeekTimeMul(diffLBA, modeReg(7));
                end if;
 			   
             end if;
